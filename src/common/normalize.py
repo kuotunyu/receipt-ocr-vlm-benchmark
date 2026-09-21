@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from datetime import date as _date
@@ -89,8 +90,12 @@ def normalize_amount(value) -> int | float | None:
         return None
     if isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
-        return int(value) if float(value).is_integer() else float(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        return int(value) if value.is_integer() else value
 
     s = to_halfwidth(str(value))
     s = _CURRENCY_TOKENS.sub("", s)
@@ -98,6 +103,8 @@ def normalize_amount(value) -> int | float | None:
     if not re.fullmatch(r"-?\d+(\.\d+)?", s):
         return None
     num = float(s)
+    if not math.isfinite(num):
+        return None
     return int(num) if num.is_integer() else num
 
 

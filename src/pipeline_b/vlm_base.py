@@ -79,6 +79,10 @@ class VLMBackend(ABC):
             parsed = _try_parse_json(raw)
             if parsed is None:
                 last_error = "回應不是合法 JSON（找不到可解析的 JSON 物件）"
+            elif parsed.get("items") is not None and not isinstance(parsed["items"], list):
+                # Check the container before normalization iterates it. Missing/null
+                # still means no recognized items, as in the shared normalizer.
+                last_error = "items: must be an array or null"
             else:
                 normalized = normalize_record(parsed)
                 errors = validate_record(normalized)

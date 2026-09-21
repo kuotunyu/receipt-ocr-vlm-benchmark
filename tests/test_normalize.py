@@ -72,6 +72,10 @@ class TestDate:
 
 
 class TestAmount:
+    @pytest.mark.parametrize("raw", [float("nan"), float("inf"), float("-inf"), "9" * 400])
+    def test_nonfinite_amounts_are_unparseable(self, raw):
+        assert normalize_amount(raw) is None
+
     @pytest.mark.parametrize(
         "raw, expected",
         [

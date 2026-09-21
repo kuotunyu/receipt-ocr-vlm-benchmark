@@ -1,5 +1,9 @@
 """vlm_base.py 的重試/驗證邏輯用假 backend 測，不碰任何真實 API。"""
 
+import json
+
+import pytest
+
 from src.pipeline_b.vlm_base import VLMBackend
 
 VALID_JSON = """{"doc_type": "e_invoice", "seller_name": "全家便利商店", "date": "2024-05-12",
@@ -40,6 +44,24 @@ class TestExtractSuccess:
 
 
 class TestExtractRetry:
+    @pytest.mark.parametrize("items", [123, True, 0, "wrong", "", {}, {"name": "coffee"}])
+    def test_wrong_items_type_retries_and_recovers(self, items):
+        bad = json.dumps({"doc_type": "receipt", "items": items})
+        backend = ScriptedBackend([bad, VALID_JSON])
+        result = backend.extract(b"fake-image", max_retries=1)
+        assert result.is_valid_json
+        assert result.attempts == backend.call_count == 2
+        assert result.record["total_amount"] == 95
+
+    def test_wrong_items_type_exhaustion_returns_failure(self):
+        bad = '{"doc_type":"receipt","items":123}'
+        backend = ScriptedBackend([bad, bad])
+        result = backend.extract(b"fake-image", max_retries=1)
+        assert not result.is_valid_json
+        assert result.record is None
+        assert result.attempts == backend.call_count == 2
+        assert "items" in result.error
+
     def test_recovers_after_malformed_json(self):
         backend = ScriptedBackend(["這不是 JSON，我拒絕回答", VALID_JSON])
         result = backend.extract(b"fake-image", max_retries=2)
@@ -97,3 +119,39 @@ class TestExtractWithOcrHint:
 
         CapturingBackend().extract(b"fake-image")
         assert "OCR" not in captured_prompts[0]
+
+
+@pytest.mark.parametrize("error", [ConnectionError("offline"), PermissionError("unauthorized")])
+def test_backend_failure_propagates_without_retry(error):
+    class FailingBackend(VLMBackend):
+        calls = 0
+
+        def _call(self, image_bytes, prompt):
+            self.calls += 1
+            raise error
+
+    backend = FailingBackend()
+    with pytest.raises(type(error)) as caught:
+        backend.extract(b"fake-image", max_retries=2)
+    assert caught.value is error
+    assert backend.calls == 1
+
+
+@pytest.mark.parametrize("amount", ["NaN", "Infinity", "-Infinity", "1e309", "-1e309"])
+def test_nonfinite_amounts_become_missing_and_remain_json_serializable(amount):
+    raw = ('{"doc_type":"receipt","total_amount":' + amount
+           + ',"items":[{"name":"coffee","amount":' + amount + '}]}')
+    result = ScriptedBackend([raw]).extract(b"fake-image", max_retries=0)
+    assert result.is_valid_json
+    assert result.record["total_amount"] is None
+    assert result.record["items"][0]["amount"] is None
+    assert result.raw_response == raw
+    json.dumps(result.record, allow_nan=False)
+
+
+@pytest.mark.parametrize("items", [None, []])
+def test_empty_or_null_items_remain_supported(items):
+    raw = json.dumps({"doc_type": "receipt", "items": items})
+    result = ScriptedBackend([raw]).extract(b"fake-image", max_retries=0)
+    assert result.is_valid_json
+    assert result.record["items"] == []
