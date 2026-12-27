@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "datasets": {
+    "sroie": {
+      "source_summary_sha256": "57ffb39d04552fa18c19a313afc586ce5004d5caea49989c63b017c7b83a9b31",
+      "credits": {
+        "pipeline_b_qwen3-vl-8b-local": {
+          "invoice_number": 2,
+          "seller_tax_id": 2,
+          "buyer_tax_id": 2
+        },
+        "pipeline_b_gpt-5.4-nano_with_ocr_hint": {
+          "invoice_number": 2,
+          "seller_tax_id": 2,
+          "buyer_tax_id": 2
+        }
+      }
+    },
+    "synthetic": {
+      "source_summary_sha256": "c0acf1a83cbd0f343b9338dd0a99ecbb6f4d98f576f2eb51c6d1ab88a796027b",
+      "credits": {
+        "pipeline_b_qwen3-vl-8b-local": {
+          "invoice_number": 1,
+          "buyer_tax_id": 1
+        },
+        "pipeline_b_qwen3-vl-8b-local_with_ocr_hint": {
+          "invoice_number": 1,
+          "buyer_tax_id": 1
+        }
+      },
+      "items": {
+        "pipeline_a_with_preprocess": {
+          "name_n": 29,
+          "failed_empty": 0
+        },
+        "pipeline_a_no_preprocess": {
+          "name_n": 29,
+          "failed_empty": 0
+        },
+        "pipeline_b_qwen3-vl-8b-local": {
+          "name_n": 44,
+          "failed_empty": 0
+        },
+        "pipeline_b_qwen3-vl-8b-local_with_ocr_hint": {
+          "name_n": 44,
+          "failed_empty": 0
+        },
+        "pipeline_b_gpt-5.4-nano": {
+          "name_n": 41,
+          "failed_empty": 0
+        },
+        "pipeline_b_gpt-5.4-nano_with_ocr_hint": {
+          "name_n": 42,
+          "failed_empty": 0
+        }
+      }
+    },
+    "public_receipts": {
+      "source_summary_sha256": "f109412989e87b8a41732a06afd5eba9119c78e4aa08e5db110e7eb28c33be0c",
+      "credits": {
+        "pipeline_b_qwen3-vl-8b-local": {
+          "buyer_tax_id": 1
+        }
+      },
+      "items": {
+        "pipeline_a_with_preprocess": {
+          "name_n": 2,
+          "failed_empty": 0
+        },
+        "pipeline_a_no_preprocess": {
+          "name_n": 2,
+          "failed_empty": 0
+        },
+        "pipeline_b_qwen3-vl-8b-local": {
+          "name_n": 3,
+          "failed_empty": 1
+        },
+        "pipeline_b_qwen3-vl-8b-local_with_ocr_hint": {
+          "name_n": 3,
+          "failed_empty": 0
+        }
+      }
+    }
+  }
+}

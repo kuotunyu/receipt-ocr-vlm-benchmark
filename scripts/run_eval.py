@@ -62,7 +62,14 @@ def ocr_hint_for(img_path: Path, ocr_lang: str = "chinese_cht") -> str:
 
 def aggregate(config_name: str, per_image: list[dict], score_items_metrics: bool = True) -> dict:
     n = len(per_image)
-    agg: dict = {"config": config_name, "n": n}
+    if not n:
+        raise ValueError("cannot aggregate an empty run")
+    failures = sum(row["record"] is None for row in per_image)
+    agg: dict = {
+        "config": config_name, "n": n, "scalar_scoring_version": 2,
+        "n_failed_records": failures, "record_valid_rate": (n - failures) / n,
+        "items_name_exact_rate_n": None, "n_cost_samples": 0,
+    }
 
     for field in SCALAR_FIELDS:
         agg[f"{field}_exact"] = statistics.mean(r["scores"][field]["exact"] for r in per_image)
@@ -74,6 +81,7 @@ def aggregate(config_name: str, per_image: list[dict], score_items_metrics: bool
         agg["items_f1"] = statistics.mean(r["scores"]["items"]["f1"] for r in per_image)
         name_exact_rates = [r["scores"]["items"]["name_exact_rate"] for r in per_image
                              if r["scores"]["items"]["name_exact_rate"] is not None]
+        agg["items_name_exact_rate_n"] = len(name_exact_rates)
         agg["items_name_exact_rate"] = statistics.mean(name_exact_rates) if name_exact_rates else None
     else:
         # 資料集沒有品項標註（如 SROIE）——不計品項指標，避免「有抽出品項」反被扣分
@@ -87,16 +95,18 @@ def aggregate(config_name: str, per_image: list[dict], score_items_metrics: bool
     agg["est_cost_per_100_docs_usd"] = None  # 預設值；Pipeline A 跑在本機 CPU，暫不建模成本
     if "is_valid_json" in per_image[0]:
         agg["json_validity_rate"] = statistics.mean(r["is_valid_json"] for r in per_image)
-        input_tokens = [r["input_tokens"] for r in per_image if r["input_tokens"] is not None]
-        output_tokens = [r["output_tokens"] for r in per_image if r["output_tokens"] is not None]
+        usage = [r for r in per_image if r["input_tokens"] is not None and r["output_tokens"] is not None]
         gpu_seconds = [r["gpu_seconds"] for r in per_image if r["gpu_seconds"] is not None]
         try:
-            if input_tokens and output_tokens:
+            if usage:
                 agg["est_cost_per_100_docs_usd"] = cost.api_cost_per_100_docs(
-                    per_image[0]["backend_name"], statistics.mean(input_tokens), statistics.mean(output_tokens)
+                    per_image[0]["backend_name"], statistics.mean(r["input_tokens"] for r in usage),
+                    statistics.mean(r["output_tokens"] for r in usage),
                 )
+                agg["n_cost_samples"] = len(usage)
             elif gpu_seconds:
                 agg["est_cost_per_100_docs_usd"] = cost.local_gpu_cost_per_100_docs(statistics.mean(gpu_seconds))
+                agg["n_cost_samples"] = len(gpu_seconds)
         except KeyError:
             pass  # pricing.yaml 沒有這個 backend 的價格，維持預設 None
 
@@ -110,10 +120,16 @@ def run_pipeline_a_config(pairs, config_name: str, preprocess_config: Preprocess
         gt = normalize_record(read_json(label_path))
         image = imread_unicode(img_path)
         t0 = time.perf_counter()
-        record = run_pipeline_a(image, config=preprocess_config, use_llm=True, ocr_lang=ocr_lang)
+        error = {}
+        try:
+            record = run_pipeline_a(image, config=preprocess_config, use_llm=True, ocr_lang=ocr_lang)
+        except (RuntimeError, OSError) as exc:
+            record = None
+            error["call_error"] = type(exc).__name__
+            print(f"  [{config_name}] 抽取失敗：{type(exc).__name__}")
         elapsed = time.perf_counter() - t0
         per_image.append({"name": img_path.stem, "record": record, "latency": elapsed,
-                           "scores": score_record(gt, record)})
+                          "scores": score_record(gt, record), **error})
     return {"per_image": per_image,
             "summary": aggregate(config_name, per_image, score_items_metrics)}
 
@@ -150,17 +166,19 @@ def run_pipeline_b_config(pairs, config_name: str, backend, with_ocr_hint: bool,
         hint_started = time.perf_counter()
         hint = ocr_hint_for(img_path, ocr_lang) if with_ocr_hint else None
         hint_latency = time.perf_counter() - hint_started if with_ocr_hint else 0.0
+        backend_started = time.perf_counter()
         try:
             result = backend.extract(image_bytes, ocr_hint=hint)
         except Exception as exc:  # noqa: BLE001 — 配額/連線層級的失敗記為該張抽取失敗，整批繼續
-            print(f"  [{backend.name}] {img_path.stem} 呼叫失敗：{str(exc)[:120]}")
+            elapsed = time.perf_counter() - backend_started
+            print(f"  [{backend.name}] 呼叫失敗：{type(exc).__name__}")
             per_image.append({
-                "name": img_path.stem, "record": None, "latency": hint_latency,
-                "backend_latency": 0.0, "ocr_hint_latency": hint_latency,
+                "name": img_path.stem, "record": None, "latency": hint_latency + elapsed,
+                "backend_latency": elapsed, "ocr_hint_latency": hint_latency,
                 "is_valid_json": False, "attempts": 0,
                 "input_tokens": None, "output_tokens": None,
                 "gpu_seconds": None, "backend_name": backend.name,
-                "call_error": str(exc)[:300],
+                "call_error": type(exc).__name__,
                 "scores": score_record(gt, None),
             })
             continue
@@ -200,6 +218,15 @@ def build_available_b_backends(wanted: set[str]) -> list:
     return backends
 
 
+def load_v2_outputs(raw_path: Path, summary_path: Path):
+    """Do not append corrected scores to a historical or interrupted v1 run."""
+    raw = read_json(raw_path) if raw_path.exists() else {}
+    summary = read_json(summary_path) if summary_path.exists() else {}
+    if raw.keys() != summary.keys() or any(s.get("scalar_scoring_version") != 2 for s in summary.values()):
+        raise ValueError("輸出含歷史評分或檔案不完整，請用新的 --out 目錄。")
+    return raw, summary
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--images-dir", type=Path, default=DEFAULT_IMAGES_DIR)
@@ -215,7 +242,7 @@ def main():
                         choices=["a_pre", "a_nopre", "ollama", "ollama_hint",
                                  "gemini", "gemini_hint", "openai", "openai_hint"],
                         help="只跑單一配置並把結果合併進 out 目錄的既有檔案——供逐配置獨立行程"
-                             "執行（記憶體隔離 + 斷點續跑），驅動腳本見 scripts/run_both_evals.cmd")
+                             "執行（只合併同版評分，請使用新的輸出目錄）")
     args = parser.parse_args()
 
     pairs = load_pairs(args.images_dir, args.labels_dir)
@@ -268,8 +295,7 @@ def main():
                 selected += [key, f"{key}_hint"]
 
     raw_path, summary_path = out_dir / "raw.json", out_dir / "summary.json"
-    all_raw = read_json(raw_path) if raw_path.exists() else {}
-    all_summary = read_json(summary_path) if summary_path.exists() else {}
+    all_raw, all_summary = load_v2_outputs(raw_path, summary_path)
 
     for key in selected:
         prepared = config_registry[key]()

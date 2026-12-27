@@ -31,8 +31,8 @@ def fmt(value, digits=3) -> str:
 
 def overview_table(summary: dict) -> str:
     header = (
-        "| config | n | avg exact | avg fuzzy | items F1 | items name exact | "
-        "latency p50 (warm) | latency p95 (warm) | validity | est. cost/100 docs (USD) |"
+        "| config | n | avg exact | avg fuzzy | items F1 | items name exact (n) | "
+        "latency p50 (warm) | latency p95 (warm) | record validity | est. cost/100 docs (USD, n) |"
     )
     sep = "|---|---|---|---|---|---|---|---|---|---|"
     rows = [header, sep]
@@ -42,9 +42,10 @@ def overview_table(summary: dict) -> str:
         warm = agg.get("latency_warm") or {}
         rows.append(
             f"| {name} | {agg['n']} | {fmt(avg_exact)} | {fmt(avg_fuzzy)} | {fmt(agg['items_f1'])} | "
-            f"{fmt(agg.get('items_name_exact_rate'))} | "
+            f"{fmt(agg.get('items_name_exact_rate'))} ({fmt(agg.get('items_name_exact_rate_n'), 0)}) | "
             f"{fmt(warm.get('p50'), 2)}s | {fmt(warm.get('p95'), 2)}s | "
-            f"{fmt(agg.get('json_validity_rate'))} | {fmt(agg.get('est_cost_per_100_docs_usd'), 2)} |"
+            f"{fmt(agg.get('record_valid_rate', agg.get('json_validity_rate')))} | "
+            f"{fmt(agg.get('est_cost_per_100_docs_usd'), 2)} ({fmt(agg.get('n_cost_samples'), 0)}) |"
         )
     return "\n".join(rows)
 
@@ -67,8 +68,11 @@ def main():
     summary_path = args.summary
     summary = read_json(summary_path)
 
+    versions = {row.get("scalar_scoring_version", 1) for row in summary.values()}
+    if len(versions) != 1 or not versions <= {1, 2}:
+        raise ValueError("無法辨識評分版本或包含混合版本，請分開產生報告。")
     report = (
-        "## 整體對比\n\n" + overview_table(summary) + "\n\n"
+        f"## 整體對比（評分 v{versions.pop()}）\n\n" + overview_table(summary) + "\n\n"
         "## 各欄位 exact match 準確率\n\n" + per_field_table(summary) + "\n"
     )
     print(report)

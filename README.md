@@ -59,17 +59,21 @@ schema、正式結果或原始實驗資料。
 | SROIE 英文真實收據 | 45 | 語言／版面轉移測試 | 沒有品項標註，不能評估 items |
 | Wikimedia 繁中真實收據 | 5 | external failure probe | 樣本太小，不是第三組正式 benchmark |
 
-以下是兩個 45 張 benchmark 的 headline exact-match；完整欄位、items、latency、成本與失敗
-分析見 [EVAL_REPORT.md](EVAL_REPORT.md)。
+以下為兩個 45 張資料集的七欄平均精確比對率（評分 v2）。整張抽取失敗一律零分，有效紀錄中的雙方空欄仍可得分。
+[評分勘誤與離線重算](results/official/README.md) 列出新舊分數與分母。[原始報告](EVAL_REPORT.md) 保留 v1 及當時的延遲、成本與品項分析。
 
 | Configuration | 合成繁中 Avg Exact | SROIE Avg Exact |
 |---|---:|---:|
 | Pipeline A，有前處理 | 0.917 | 0.390 |
 | Pipeline A，無前處理 | 0.965 | 0.416 |
-| Qwen3-VL-8B | 0.971 | 0.829 |
-| Qwen3-VL-8B + OCR hint | **0.981** | 0.803 |
+| Qwen3-VL-8B | 0.965 | 0.810 |
+| Qwen3-VL-8B + OCR hint | **0.975** | 0.803 |
 | GPT-5.4-nano | 0.660 | **0.857** |
-| GPT-5.4-nano + OCR hint | 0.908 | **0.857** |
+| GPT-5.4-nano + OCR hint | 0.908 | 0.838 |
+
+SROIE 的 GPT-5.4-nano 未加 OCR 提示時命中 270/315 欄，加上提示後為 264/315 欄。原本的並列來自兩張抽取失敗仍取得六個空欄分數。合成繁中資料的 Qwen3-VL-8B 無提示組則與無前處理的 Pipeline A 同為 304/315 欄。
+
+SROIE 有三欄固定為空，文件類型也固定。若只看店名、日期與總額，GPT-5.4-nano 無提示時命中 93/135 欄，有提示時命中 110/135 欄。七欄總分與實際欄位的比較方向不同，不能據此斷定 OCR 提示一定有害。[分欄結果與品項修正](results/official/README.md) 同時保留兩種觀點。
 
 這些數字支持「規則管線在分布轉移下明顯退化」的案例分析，但不證明任何模型在一般收據、
 所有語言或 production 流量下全面優越。公開 aggregate artifacts 位於

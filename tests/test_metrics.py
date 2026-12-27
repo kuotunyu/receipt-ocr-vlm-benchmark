@@ -1,4 +1,4 @@
-from src.eval.metrics import exact_match, fuzzy_match, fuzzy_score, score_record
+from src.eval.metrics import SCALAR_FIELDS, exact_match, fuzzy_match, fuzzy_score, score_record
 
 GT = {
     "doc_type": "e_invoice",
@@ -69,3 +69,24 @@ class TestScoreRecord:
         result = score_record(GT, partial_pred)
         assert result["seller_name"]["exact"] is False
         assert result["items"]["n_pred"] == 0
+
+    def test_failed_record_never_receives_credit_for_empty_labels(self):
+        gt = dict(GT, invoice_number=None, seller_tax_id=None, items=[])
+        for result in (score_record(gt, None), score_record(gt, None, fuzzy_threshold=0)):
+            for field in SCALAR_FIELDS:
+                assert result[field] == {"exact": False, "fuzzy": False, "fuzzy_score": 0.0}
+
+    def test_valid_record_preserves_matching_null_fields(self):
+        result = score_record(GT, {"buyer_tax_id": None})
+        assert result["buyer_tax_id"] == {"exact": True, "fuzzy": True, "fuzzy_score": 1.0}
+
+    def test_failed_records_get_no_item_credit_even_when_both_lists_are_empty(self):
+        for items in ([], GT["items"]):
+            scores = score_record(dict(GT, items=items), None)["items"]
+            assert scores["precision"] == scores["recall"] == scores["f1"] == 0
+            assert scores["n_gt"] == len(items)
+            assert scores["n_pred"] == scores["n_matched"] == 0
+            assert scores["name_exact_rate"] is None
+        empty = dict(GT, items=[])
+        valid = score_record(empty, empty)["items"]
+        assert valid["precision"] == valid["recall"] == valid["f1"] == 1
