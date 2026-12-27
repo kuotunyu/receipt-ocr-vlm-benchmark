@@ -134,6 +134,8 @@ Pipeline B 的輸入影像等比縮到長邊 ≤1600px 才送出，三個 backen
 
 ### exact vs fuzzy：用 rapidfuzz 正規化編輯距離，閾值 0.8
 
+評分 v2 先檢查整筆結果。當 `pred is None`，七個純量欄位的 exact 和 fuzzy 均為 false，fuzzy_score 為 0。整筆失敗的品項 precision、recall 與 F1 也都記零，保留標註品項數，名稱配對率不適用。有效紀錄兩邊皆為空清單時仍按原規則給分。只有取得有效紀錄後才逐欄比對。歷史結果請見[勘誤](results/official/README.md)。
+
 `fuzzy_score` 對 `None` 做特殊處理（兩邊皆 `None` 視為滿分，只有一邊 `None` 視為 0 分，避免用字串
 距離處理「缺值」這種質性差異），其餘一律轉字串算正規化 Levenshtein 相似度。閾值 0.8 選在「容忍
 1-2 個字元的 OCR/VLM 常見誤讀，但不縱容整體亂猜」的區間——之後有真實 dev set 後應該重新校準。

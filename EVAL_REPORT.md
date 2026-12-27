@@ -1,5 +1,7 @@
 # 評估報告
 
+> **歷史報告，評分 v1。** 下列原表與分析保留當時結果。完全抽取失敗仍可能在空欄與品項得分。最新比較請見 [v2 表格](README.md) 和 [勘誤與驗算](results/official/README.md)。下方指令使用目前版本時會產生 v2 分數。
+
 > 資料策略：本輪未建立自行拍照與人工標註的真實台灣發票集，因此改採
 > **雙軌零標註方案**：45 張合成繁體中文發票/收據（`data/synthetic/`，`scripts/make_synthetic_dataset.py`
 > 生成，ground truth 生成當下即已知）+ 45 張 **SROIE**（ICDAR 2019 真實英文收據基準，
@@ -14,7 +16,7 @@
 > .venv\Scripts\python scripts\make_report.py results/eval_<timestamp>/summary.json
 > ```
 >
-> README 表格使用的去識別化 aggregate summary 已收錄於 [`results/official/`](results/official/README.md)；
+> 原始 v1 表格使用的去識別化 aggregate summary 已收錄於 [`results/official/`](results/official/README.md)；
 > 可在不呼叫模型或網路的情況下，使用 `scripts/export_official_results.py --check` 對照本機正式結果。
 
 ## 整體對比

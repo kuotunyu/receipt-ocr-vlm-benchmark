@@ -43,9 +43,13 @@ def fuzzy_match(gt_value, pred_value, threshold: float = DEFAULT_FUZZY_THRESHOLD
 
 def score_record(gt: dict, pred: dict | None, fuzzy_threshold: float = DEFAULT_FUZZY_THRESHOLD) -> dict:
     """pred 為 None 代表該張完全抽取失敗（如 VLM 重試後仍非合法 JSON）——
-    所有純量欄位視為 exact/fuzzy 皆不通過，items 視為空清單（recall 直接掉到 0）。"""
+    所有純量欄位視為 exact/fuzzy 皆不通過，品項的 precision、recall、F1 都是 0。"""
     if pred is None:
-        pred = {field: None for field in SCALAR_FIELDS} | {"items": []}
+        failed = {field: {"exact": False, "fuzzy": False, "fuzzy_score": 0.0} for field in SCALAR_FIELDS}
+        # Retain counts and undefined name/amount metrics, even for empty ground truth.
+        items = score_items(gt.get("items") or [], [])
+        items.update(precision=0.0, recall=0.0, f1=0.0)
+        return {**failed, "items": items}
 
     result = {
         field: {
